@@ -1,5 +1,5 @@
 /* 1. VERSI */
-var VERSI = 'v76';
+var VERSI = 'v77';
 var CACHE = 'gudang-teknik-' + VERSI;
 
 /* 2. PASANG DAN AKTIFKAN */
