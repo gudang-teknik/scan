@@ -334,7 +334,7 @@ button.ikonScan:active{background:#CFE0F1}
 <body>
 <script>
   /* PENGATURAN */
-  var VERSI = 'v78 · 30 Nov 2026';
+  var VERSI = 'v79 · 5 Des 2026';
   var API   = 'https://script.google.com/macros/s/AKfycbwVEKYD4X_7P8yjGPRkqhZIKvTsERf7yqcw0VYTmTX-PkOPcTvMrBg2NFK-kpZ-ftG4Tg/exec';
   var TOKEN = '1234';
   var CSV_MASTER = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTdOcY9JE5vmnr39ZtoX904Mn4gQtyNUUQ4sO6Qx6OVuX7lg54W0VxOwTHKLqw-Eqlfu0uUYPBmczwj/pub?gid=1523930840&single=true&output=csv';
@@ -1783,15 +1783,13 @@ function cariOp(){
 }
 
 function bacaLabel(teks){
-  var t = String(teks).trim();
-  var i = t.indexOf('|');
-  if (i < 0) return { kode:t, batch:'' };
-  return { kode: t.substring(0, i).trim(), batch: t.substring(i + 1).trim() };
+  var p = String(teks).trim().split('|');
+  return { kode: String(p[0] || '').trim(), batch: String(p[1] || '').trim(), sloc: rapikanSloc(p[2]) };
 }
 
-var batchScan = '';
+var batchScan = '', slocScan = '';
 
-window.pilihKode = function(kode, batch){
+window.pilihKode = function(kode, batch, sloc){
   var m = cariLokal(kode);
   if (!m){ tampilTidakAda(kode); return; }
   tutupTidakAda();
@@ -1802,11 +1800,13 @@ window.pilihKode = function(kode, batch){
   }
   terpilih = { kode:m[0], nama:m[1], uom:m[2], stok:m[3], gudang:m[4], rak:m[5] };
   batchScan = batch || '';
+  slocScan = sloc || '';
 
   var rinci = 'UOM ' + terpilih.uom +
               (terpilih.gudang ? '  ·  ' + terpilih.gudang : '') +
               (terpilih.rak ? '  ·  Rak ' + terpilih.rak : '') +
-              (batchScan ? '  ·  BATCH ' + batchScan : '');
+              (batchScan ? '  ·  BATCH ' + batchScan : '') +
+              (slocScan ? '  ·  ' + slocScan : '');
 
   $('cKode').textContent  = terpilih.kode;
   $('cNama').textContent  = terpilih.nama;
@@ -1826,6 +1826,7 @@ function konfirmasiBenar(){
   tutupInfoScanB();
   if (terpilih && terpilih.rak) $('lokasi').value = terpilih.rak;
   if (batchScan) $('batch').value = batchScan;
+  if (slocScan) $('sloc').value = slocScan;
   perbaruiRingkas();
   tampilkan(2);
   $('qty').focus();
@@ -2216,10 +2217,11 @@ function bukaKamera(){
   mulaiKamera('reader', 'bScan', function(k){
     var L = bacaLabel(k);
     if (!cariLokal(L.kode)){ tampilTidakAda(L.kode); return; }
-    pilihKode(L.kode, L.batch);
-    if (L.batch){
-      pesan('No Batch dari label: ' + L.batch, 'baik');
-    }
+    pilihKode(L.kode, L.batch, L.sloc);
+    var dari = [];
+    if (L.batch) dari.push('No Batch ' + L.batch);
+    if (L.sloc) dari.push('SLoc ' + L.sloc);
+    if (dari.length) pesan('Dari label: ' + dari.join(', '), 'baik');
   });
 }
 function bukaKameraCek(){
@@ -2392,8 +2394,11 @@ function nilaiLabel(teks, kodeBarang){
     return { ok:false, teks:'Barang berbeda. Label: ' + (L.kode || '(kosong)') +
              (m ? ' ' + m[1] : '') };
   }
-  if (!L.batch) return { ok:false, teks:'Label tanpa No Batch' };
-  return { ok:true, batch:L.batch };
+  if (!L.batch && !L.sloc) return { ok:false, teks:'Label tanpa No Batch' };
+  var isi = [];
+  if (L.batch) isi.push('No Batch ' + L.batch);
+  if (L.sloc) isi.push('SLoc ' + L.sloc);
+  return { ok:true, batch:L.batch, sloc:L.sloc, teks:isi.join(', ') + ' terisi' };
 }
 
 window.terimaScanBatch = function(teks){
@@ -2406,8 +2411,9 @@ window.terimaScanBatch = function(teks){
     if (!d) return;
     var h = nilaiLabel(teks, d.kode);
     if (h.ok){
-      d.batch = h.batch; simpanDaftar();
-      h.teks = 'No Batch ' + h.batch + ' terisi';
+      if (h.batch) d.batch = h.batch;
+      if (h.sloc) d.sloc = h.sloc;
+      simpanDaftar();
     }
     getar(h.ok);
     catatScan[d.id] = { ok:h.ok, teks:h.teks };
@@ -2419,8 +2425,9 @@ window.terimaScanBatch = function(teks){
     if (!terpilih || terpilih.tanpaKode) return;
     var h2 = nilaiLabel(teks, terpilih.kode);
     if (h2.ok){
-      $('batch').value = h2.batch; $('batch').className = '';
-      h2.teks = 'No Batch ' + h2.batch + ' terisi';
+      if (h2.batch){ $('batch').value = h2.batch; $('batch').className = ''; }
+      if (h2.sloc) $('sloc').value = h2.sloc;
+      perbaruiRingkas();
     }
     getar(h2.ok);
     $('scanBInfo').textContent = h2.teks;
@@ -2483,527 +2490,4 @@ function tampilFotoIsian(){
   $('bHapusFoto').className = id ? '' : 'x';
   if (!id){ k.className = 'fotoKotak'; k.textContent = 'Belum ada foto'; return; }
   k.className = 'fotoKotak ada'; k.textContent = 'Foto terlampir';
-  fotoBaca(id).then(function(data){
-    if (fotoSekarang !== id) return;
-    if (!data){ fotoSekarang = null; tampilFotoIsian(); return; }
-    k.innerHTML = '<img alt="Foto terlampir" title="Foto terlampir" src="data:image/jpeg;base64,' + data + '">';
-  }).catch(function(){});
-}
-
-var aliranFoto = null, senterNyala = false;
-function bukaKameraFoto(){
-  if (aliranFoto){ tutupKameraFoto(); return; }
-  hentikanKamera();
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    pesan('Kamera tidak bisa dibuka', 'salah'); return;
-  }
-  $('panelFoto').className = '';
-  navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:'environment' },
-      width:{ ideal:1920 }, height:{ ideal:1080 } } })
-    .then(function(s){
-      if ($('panelFoto').className === 'x'){ s.getTracks().forEach(function(t){ t.stop(); }); return; }
-      aliranFoto = s;
-      var v = $('videoFoto');
-      try { v.srcObject = s; } catch (e) {}
-      try { var j = v.play(); if (j && j.catch) j.catch(function(){}); } catch (e) {}
-      try { $('panelFoto').scrollIntoView({ block:'center' }); } catch (e) {}
-    })
-    .catch(function(e){
-      tutupKameraFoto();
-      pesan('Kamera tidak bisa dibuka', 'salah');
-    });
-}
-function tutupKameraFoto(){
-  if (aliranFoto){ try { aliranFoto.getTracks().forEach(function(t){ t.stop(); }); } catch (e) {} }
-  aliranFoto = null; senterNyala = false;
-  var b = $('bSenter'); if (b) b.className = '';
-  var v = $('videoFoto'); if (v){ try { v.srcObject = null; } catch (e) {} }
-  var p = $('panelFoto'); if (p) p.className = 'x';
-}
-function senter(){
-  if (!aliranFoto) return;
-  var t = aliranFoto.getVideoTracks()[0], cap = {};
-  try { cap = (t && t.getCapabilities && t.getCapabilities()) || {}; } catch (e) {}
-  if (!cap.torch){ pesan('Senter tidak didukung HP ini', 'salah'); return; }
-  senterNyala = !senterNyala;
-  t.applyConstraints({ advanced:[{ torch:senterNyala }] })
-    .then(function(){ $('bSenter').className = senterNyala ? 'nyala' : ''; })
-    .catch(function(){ senterNyala = !senterNyala; });
-}
-function jadiJpeg(sumber, w, h){
-  var sk = Math.min(1, FOTO_SISI / Math.max(w, h));
-  var c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(w * sk)); c.height = Math.max(1, Math.round(h * sk));
-  var url = '';
-  try {
-    var g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(sumber, 0, 0, c.width, c.height);
-    url = c.toDataURL('image/jpeg', FOTO_MUTU);
-  } catch (e) {}
-  var awal = 'data:image/jpeg;base64,';
-  return url.indexOf(awal) === 0 ? url.slice(awal.length) : '';
-}
-function jepret(){
-  var v = $('videoFoto'), w = v.videoWidth, h = v.videoHeight;
-  if (!aliranFoto || !w || !h){ pesan('Kamera belum siap', 'salah'); return; }
-  var data = jadiJpeg(v, w, h);
-  if (!data){ pesan('Foto gagal dibuat', 'salah'); return; }
-  simpanFotoData(data);
-}
-function hapusFoto(){
-  var lama = fotoSekarang;
-  if (!lama) return;
-  fotoSekarang = null;
-  tutupKameraFoto(); tampilFotoIsian();
-  if (!fotoDipakai(lama)) fotoBuang(lama).catch(function(){});
-  pesan('Foto dihapus', 'ok');
-}
-function pilihGaleri(){
-  tutupKameraFoto();
-  var f = $('fileFoto');
-  try { f.value = ''; } catch (e) {}
-  f.click();
-}
-function bacaBerkasFoto(){
-  var f = this.files && this.files[0];
-  if (!f) return;
-  if (f.type && !/^image\//.test(f.type)){ pesan('File bukan foto', 'salah'); return; }
-  var url = '';
-  try { url = URL.createObjectURL(f); } catch (e) {}
-  if (!url){ pesan('Foto tidak bisa dibaca', 'salah'); return; }
-  var img = new Image();
-  img.onload = function(){
-    var data = jadiJpeg(img, img.naturalWidth, img.naturalHeight);
-    try { URL.revokeObjectURL(url); } catch (e) {}
-    if (!data){ pesan('Foto gagal diproses', 'salah'); return; }
-    simpanFotoData(data);
-  };
-  img.onerror = function(){
-    try { URL.revokeObjectURL(url); } catch (e) {}
-    pesan('Foto tidak bisa dibaca', 'salah');
-  };
-  img.src = url;
-}
-function simpanFotoData(data){
-  var id = 'f' + idBaru().slice(1), lama = fotoSekarang;
-  fotoCalon = id;
-  fotoTulis(id, data).then(function(){
-    fotoCalon = null;
-    fotoSekarang = id;
-    tutupKameraFoto(); tampilFotoIsian();
-    if (lama && !fotoDipakai(lama)) fotoBuang(lama).catch(function(){});
-    pesan('Foto tersimpan', 'ok');
-  }).catch(function(){
-    fotoCalon = null;
-    pesan('Penyimpanan HP penuh. Foto belum tersimpan', 'salah');
-  });
-}
-
-var sedangKirimFoto = false, jamFoto = null, jedaFoto = 5000, waktuFoto = 0;
-function jadwalFoto(){
-  clearTimeout(jamFoto);
-  waktuFoto = Date.now() + jedaFoto;
-  jamFoto = setTimeout(kirimFoto, jedaFoto);
-  jedaFoto = Math.min(jedaFoto * 2, JEDA_MAKS);
-}
-function buangDariAntreFoto(id){
-  fotoAntre = fotoAntre.filter(function(x){ return x.id !== id; });
-  tulisLokal(K_FOTO, fotoAntre);
-}
-function kirimFoto(){
-  if (sedangKirimFoto || !fotoAntre.length || perluLoginUlang || !sesi) return;
-  if (!online()){ jadwalFoto(); return; }
-  var e = fotoAntre[0];
-  sedangKirimFoto = true; papan();
-  fotoBaca(e.foto).then(function(data){
-    if (!data){
-      sedangKirimFoto = false; buangDariAntreFoto(e.id); papan(); setTimeout(kirimFoto, 300);
-      return;
-    }
-    return api({ aksi:'foto', jenis:(e.jenis === 'keluar' ? 'keluar' : 'masuk'), sesi:sesi, id:e.id, foto:data }, 120000, 0).then(function(r){
-      sedangKirimFoto = false;
-      if (r && r.perluLogin){ perluLoginUlang = true; papan(); return; }
-      if (r && (r.ok || r.tolak)){
-        buangDariAntreFoto(e.id);
-        fotoBuang(e.foto).catch(function(){});
-        jedaFoto = 5000; papan(); gambarPeringatanFoto();
-        setTimeout(kirimFoto, 300);
-        return;
-      }
-      if (r && !r.sibuk){ e.gangguan = r.pesan || 'server menolak foto'; tulisLokal(K_FOTO, fotoAntre); }
-      throw new Error((r && r.pesan) || 'gagal');
-    });
-  }).catch(function(){
-    sedangKirimFoto = false; papan(); jadwalFoto();
-  });
-}
-function gambarPeringatanFoto(){ if (langkahSekarang === 7) gambarAntre(); }
-
-/* 21. NOMOR TRANSAKSI */
-function hurufHP(){ return String(bacaLokal(K_HURUF) || ''); }
-
-function perangkat(){
-  var id = bacaLokal(K_PERANGKAT);
-  if (!id){ id = idBaru().replace(/[^A-Za-z0-9-]/g, ''); tulisLokal(K_PERANGKAT, id); }
-  return String(id);
-}
-
-var sedangMintaHuruf = false;
-function mintaHuruf(saatDapat, saatGagal){
-  if (hurufHP()){ if (saatDapat) saatDapat(); return; }
-  if (!sesi || !online()){ if (saatGagal) saatGagal('tidak ada sinyal'); return; }
-  if (sedangMintaHuruf){ if (saatGagal) saatGagal('sedang diambil, tunggu sebentar'); return; }
-  sedangMintaHuruf = true;
-  api({ aksi:'huruf', perangkat:perangkat(), sesi:sesi }, 20000, 1).then(function(r){
-    sedangMintaHuruf = false;
-    if (r && r.ok && r.huruf && tulisLokal(K_HURUF, String(r.huruf))){ if (saatDapat) saatDapat(); return; }
-    if (saatGagal) saatGagal((r && r.pesan) || 'server tidak memberi huruf');
-  }).catch(function(e){
-    sedangMintaHuruf = false;
-    if (saatGagal) saatGagal('server tidak bisa dihubungi');
-  });
-}
-
-function bulanWIB(){
-  var d = new Date(Date.now() + 7 * 3600000);
-  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2);
-}
-
-function ambilNomor(){
-  var h = hurufHP();
-  if (!h) return '';
-  var bulan = bulanWIB(), c = bacaLokal(K_NOMOR) || {};
-  var n = (String(c.tgl || '').slice(0, 7) === bulan ? (Number(c.n) || 0) : 0) + 1;
-  if (!tulisLokal(K_NOMOR, { tgl: bulan, n: n })){
-    pesan('Penyimpanan HP penuh. Belum disimpan', 'salah');
-    return '';
-  }
-  return h + '-' + n;
-}
-
-var dbNomorJanji = null;
-function dbNomor(){
-  if (dbNomorJanji) return dbNomorJanji;
-  dbNomorJanji = new Promise(function(ok, gagal){
-    try {
-      if (!window.indexedDB) throw new Error('IndexedDB tidak tersedia');
-      var r = indexedDB.open('gudang_nomor', 1);
-      r.onupgradeneeded = function(){ r.result.createObjectStore('hitung'); };
-      r.onsuccess = function(){ ok(r.result); };
-      r.onerror = function(){ gagal(r.error || new Error('penyimpanan nomor gagal dibuka')); };
-    } catch (e) { gagal(e); }
-  });
-  dbNomorJanji.catch(function(){ dbNomorJanji = null; });
-  return dbNomorJanji;
-}
-function nomorBerikut(){
-  var h = hurufHP();
-  if (!h) return Promise.resolve('');
-  var bulan = bulanWIB(), c = bacaLokal(K_NOMOR) || {};
-  var nLokal = (String(c.tgl || '').slice(0, 7) === bulan ? (Number(c.n) || 0) : 0);
-  return dbNomor().then(function(db){
-    return new Promise(function(ok, gagal){
-      var tx = db.transaction('hitung', 'readwrite'), st = tx.objectStore('hitung'), n = 0;
-      var r = st.get('nomor');
-      r.onsuccess = function(){
-        var v = r.result || {};
-        var nDb = (String(v.tgl || '').slice(0, 7) === bulan && v.huruf === h) ? (Number(v.n) || 0) : 0;
-        n = Math.max(nLokal, nDb) + 1;
-        st.put({ tgl: bulan, huruf: h, n: n }, 'nomor');
-      };
-      tx.oncomplete = function(){ ok(n); };
-      tx.onerror = tx.onabort = function(){ gagal(tx.error || new Error('penyimpanan nomor gagal')); };
-    });
-  }).then(function(n){
-    tulisLokal(K_NOMOR, { tgl: bulan, n: n });
-    return h + '-' + n;
-  }, function(){
-    return ambilNomor();
-  });
-}
-
-var sedangAmbilNomor = false;
-
-/* 22. SIMPAN TRANSAKSI */
-function simpanBeneran(){
-  if (!sesi){ pesan('Sesi habis', 'salah'); tampilLogin(true); return; }
-  if (sedangAmbilNomor) return;
-
-  var kirim = kumpulkanSimpan();
-  if (!kirim) return;
-
-  var nomor = '';
-  if (kirim[0].jenis === 'keluar'){
-    if (!hurufHP()){
-      var jejak = langkahSekarang + '|' + daftar.length;
-      pesan('Mengambil huruf HP untuk nomor transaksi…', 'info');
-      mintaHuruf(function(){
-        if (langkahSekarang + '|' + daftar.length === jejak) simpanBeneran();
-        else pesan('Belum disimpan. Huruf HP sudah didapat', 'baik');
-      }, function(sebab){
-        pesan('Belum disimpan. Huruf HP belum ada (' + sebab + ')', 'salah');
-      });
-      return;
-    }
-    sedangAmbilNomor = true;
-    nomorBerikut().then(function(nm){
-      sedangAmbilNomor = false;
-      if (!nm) return;
-      for (var n = 0; n < kirim.length; n++) kirim[n].bpb = nm;
-      lanjutSimpan(kirim, nm);
-    }, function(){ sedangAmbilNomor = false; });
-    return;
-  }
-  lanjutSimpan(kirim, nomor);
-}
-
-function lanjutSimpan(kirim, nomor){
-
-  for (var i = 0; i < kirim.length; i++){
-    kirim[i].sesi = sesi;
-    antre.push(kirim[i]);
-  }
-  tulisLokal(K_ANTRE, antre);
-
-  daftar = []; simpanDaftar(); gambarDaftar();
-  catatScan = {}; targetScan = null;
-  papan();
-
-  var htmlDaftar = '';
-  for (var k = 0; k < kirim.length; k++){
-    htmlDaftar += '<div class="sb">' + aman(teksBarang(kirim[k])) + ', ' +
-                  aman(teksQty(kirim[k])) + '</div>';
-  }
-  $('sIkon').textContent = '✓';
-  $('sApa').textContent = (mode==='masuk' ? 'TERSIMPAN: BARANG MASUK' : 'TERSIMPAN: BARANG KELUAR') +
-                          ' (' + kirim.length + ' barang)';
-  $('sNomor').textContent = nomor ? 'Nomor transaksi: ' + nomor : '';
-  $('sNomor').className = nomor ? 'nomorTrx' : 'nomorTrx x';
-  $('sDet').textContent = '';
-  $('sDaftar').innerHTML = htmlDaftar;
-  $('pesan').innerHTML='';
-
-  bersihkanForm(); terpilih = null;
-  $('user').value = '';
-  $('q').value=''; $('hasil').innerHTML='';
-
-  tampilkan(3);
-  kirimAntre();
-}
-
-/* 23. BARANG TANPA KODE */
-function bukaTanpaKode(){
-  hentikanKamera();
-  tutupTidakAda();
-  sedangUbah = null;
-  terpilih = { kode:'', nama:'', uom:'', tanpaKode:true };
-  batchScan = ''; tutupInfoScanB();
-  $('tkNama').value = $('q').value.trim().toUpperCase();
-  $('tkNama').className = '';
-  $('tkUom').value = '';
-  $('lSatuan').textContent = '';
-  $('pesan').innerHTML = '';
-  perbaruiRingkas();
-  tampilkan(2);
-  $('tkNama').focus();
-}
-
-function aturIsianBarang(){
-  var tk = !!(terpilih && terpilih.tanpaKode);
-  $('grupTanpaKode').className = tk ? '' : 'x';
-  $('kotakBarangIsi').className = tk ? 'barang x' : 'barang';
-  $('bScanBatch').className = tk ? 'ikonScan x' : 'ikonScan';
-  var u = $('tkUom').value.trim().toUpperCase();
-  if (tk) $('lSatuan').textContent = u ? '(' + u + ')' : '';
-}
-
-/* 24. TOMBOL */
-$('bMasuk').addEventListener('click', function(){ setMode('masuk'); });
-$('bKeluar').addEventListener('click', function(){ setMode('keluar'); });
-$('bGanti').addEventListener('click', keAwal);
-$('bScan').addEventListener('click', bukaKamera);
-$('bTanpaKode').addEventListener('click', bukaTanpaKode);
-$('bTaTanpaKode').addEventListener('click', bukaTanpaKode);
-$('bTaSegar').addEventListener('click', function(){ tutupTidakAda(); muatMaster(true); });
-$('tkNama').addEventListener('input', perbaruiRingkas);
-$('tkUom').addEventListener('input', function(){ aturIsianBarang(); perbaruiRingkas(); });
-$('bCek').addEventListener('click', bukaCek);
-$('bOpname').addEventListener('click', bukaOpname);
-$('bScanOp').addEventListener('click', bukaKameraOp);
-$('qOp').addEventListener('input', cariOp);
-$('bSegarOp').addEventListener('click', function(){ muatMaster(true); });
-$('bSimpanOp').addEventListener('click', simpanOpnameHP);
-$('bBatalOp').addEventListener('click', function(){ resetOpname(); $('pesan').innerHTML=''; $('qOp').focus(); });
-$('bTutupOp').addEventListener('click', tutupOpname);
-$('bScanCek').addEventListener('click', bukaKameraCek);
-$('bTutupCek').addEventListener('click', tutupCek);
-$('bCekDiMode').addEventListener('click', bukaCek);
-$('kotakAntre').addEventListener('click', bukaAntre);
-$('ingatTolak').addEventListener('click', bukaTolak);
-$('ingatGangguan').addEventListener('click', bukaAntre);
-$('bTutupTolak').addEventListener('click', tutupTolak);
-$('bSegarTolak').addEventListener('click', function(){ muatMaster(true); });
-$('bTutupAntre').addEventListener('click', tutupAntre);
-$('bKirimSekarang').addEventListener('click', function(){
-  jedaUlang = 5000; jedaFoto = 5000; kirimAntre(); kirimFoto(); gambarAntre();
-});
-$('bCekLagi').addEventListener('click', function(){
-  $('qCek').value=''; $('hasilCek').innerHTML=''; $('kotakCek').className='x'; $('cariCek').className='';
-  $('qCek').focus();
-});
-$('qCek').addEventListener('input', cariCek);
-$('bBenar').addEventListener('click', konfirmasiBenar);
-$('bSalah').addEventListener('click', konfirmasiSalah);
-$('bSimpan').addEventListener('click', simpan);
-$('bTambahLain').addEventListener('click', tambahBarangLain);
-$('ingatDaftar').addEventListener('click', bukaDaftar);
-$('bSimpanDaftar').addEventListener('click', simpan);
-$('bYaSimpan').addEventListener('click', function(){
-  if (!daftar.length){ keAwal(); return; }
-  tanya('Simpan barang?\n\n' + (mode === 'masuk' ? 'BARANG MASUK' : 'BARANG KELUAR') +
-        ', ' + daftar.length + ' barang', simpanBeneran);
-});
-$('bTanyaYa').addEventListener('click', jawabYa);
-$('bTanyaTidak').addEventListener('click', tutupTanya);
-$('bBatalSimpan').addEventListener('click', function(){
-  keAwal();
-  pesan('Belum disimpan', 'baik');
-});
-$('bTambahDariPeriksa').addEventListener('click', function(){
-  terpilih = null; bersihkanBarangSaja();
-  $('q').value=''; $('hasil').innerHTML=''; $('pesan').innerHTML='';
-  tampilkan(1);
-});
-$('bTutupScanP').addEventListener('click', hentikanKamera);
-$('bTutupScanB').addEventListener('click', hentikanKamera);
-$('bScanBatch').addEventListener('click', bukaScanIsian);
-$('bFoto').addEventListener('click', bukaKameraFoto);
-$('bGaleri').addEventListener('click', pilihGaleri);
-$('bHapusFoto').addEventListener('click', hapusFoto);
-$('fileFoto').addEventListener('change', bacaBerkasFoto);
-document.addEventListener('wheel', function(){
-  var a = document.activeElement;
-  if (a && a.tagName === 'INPUT' && a.type === 'number') a.blur();
-}, { passive:true, capture:true });
-$('bJepret').addEventListener('click', jepret);
-$('bSenter').addEventListener('click', senter);
-$('bTutupFoto').addEventListener('click', tutupKameraFoto);
-$('bTutupDaftar').addEventListener('click', keAwal);
-$('bTambahDariDaftar').addEventListener('click', function(){
-  terpilih = null; bersihkanBarangSaja();
-  $('q').value=''; $('hasil').innerHTML='';
-  tampilkan(1);
-});
-$('bBatal').addEventListener('click', function(){
-  var tadiUbah = !!sedangUbah;
-  terpilih=null; bersihkanForm();
-  $('q').value=''; $('hasil').innerHTML='';
-  if (tadiUbah && daftar.length){
-    tampilkan(asalUbah === 5 ? 5 : 4);
-    pesan('Tidak jadi diubah', 'baik');
-  } else tampilkan(1);
-});
-$('bLagi').addEventListener('click', keAwal);
-$('q').addEventListener('input', cari);
-$('qty').addEventListener('input', perbaruiRingkas);
-$('user').addEventListener('input', perbaruiRingkas);
-$('tSegarkan').addEventListener('click', function(){ muatMaster(true); });
-setTimeout(function(){ mintaHuruf(); }, 1500);
-window.addEventListener('online', function(){ mintaHuruf(); });
-function tulisVersi(){
-  var v = bacaLokal(K_VSRV);
-  var teks = 'Versi aplikasi ' + VERSI +
-    ' · Server: ' + (v ? 'v' + v : 'belum terdeteksi');
-  $('tVersi').textContent = teks;
-  $('lVersi').textContent = teks;
-}
-tulisVersi();
-
-/* 25. MULAI APLIKASI */
-antre = bacaLokal(K_ANTRE) || [];
-fotoAntre = bacaLokal(K_FOTO) || [];
-master = bacaLokal(K_MASTER);
-daftar = bacaLokal(K_DAFTAR) || [];
-ditolak = bacaLokal(K_TOLAK) || [];
-sesi = bacaLokal(K_SESI) || null;
-namaOperator = bacaLokal(K_NAMA) || '';
-papan();
-ingatDaftar();
-gambarPeringatan();
-tampilkan(0);
-tulisSiapa();
-
-if (!sesi){
-  tampilLogin(true);
-} else {
-  tampilLogin(false);
-  if (!master) muatMaster(false);
-  kirimAntre();
-  kirimFoto();
-}
-bersihkanFotoYatim();
-
-$('bLogin').addEventListener('click', login);
-$('lSandi').addEventListener('keydown', function(e){ if (e.key === 'Enter') login(); });
-
-/* 26. TOMBOL ENTER */
-function enterLanjut(e){
-  if (e.key !== 'Enter' || e.isComposing) return;
-  var t = e.target;
-  if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'SELECT')) return;
-  if (t.type === 'file' || t.type === 'button' || t.type === 'submit') return;
-  e.preventDefault();
-  var kotak = Array.prototype.filter.call(this.querySelectorAll('input, select, textarea'), function(el){
-    if (el.disabled || el.readOnly || el.type === 'file' || el.type === 'hidden') return false;
-    for (var p = el; p && p !== this; p = p.parentElement){
-      if (/(^| )x( |$)/.test(p.className || '')) return false;
-    }
-    return true;
-  }, this);
-  var i = kotak.indexOf(t);
-  if (i > -1 && i < kotak.length - 1){
-    kotak[i + 1].focus();
-    try { if (kotak[i + 1].select && kotak[i + 1].type !== 'number') kotak[i + 1].select(); } catch (x) {}
-  }
-}
-$('k2').addEventListener('keydown', enterLanjut);
-$('kOpname').addEventListener('keydown', enterLanjut);
-$('lNama').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('lSandi').focus(); });
-$('keluarAkun').addEventListener('click', keluar);
-
-/* 27. MODE OFFLINE */
-function cekOffline(){
-  var el = $('tOffline');
-  if (!('serviceWorker' in navigator)){ el.textContent = 'Mode offline: tidak didukung'; return; }
-  if (!('caches' in window)){ el.textContent = 'Mode offline: tidak didukung'; return; }
-
-  caches.keys().then(function(nama){
-    var punya = nama.filter(function(n){ return n.indexOf('gudang-teknik') === 0; });
-    if (!punya.length){ el.textContent = 'Mode offline: belum siap'; return; }
-    caches.open(punya[0]).then(function(c){
-      c.keys().then(function(k){
-        var adaHalaman = k.some(function(r){ return r.url.indexOf('.html') > -1; });
-        el.textContent = adaHalaman ? 'Mode offline: siap' : 'Mode offline: belum siap';
-      });
-    });
-  }).catch(function(){ el.textContent = ''; });
-}
-
-if ('serviceWorker' in navigator){
-  navigator.serviceWorker.register('sw.js')
-    .then(function(){ return navigator.serviceWorker.ready; })
-    .then(function(reg){
-      navigator.serviceWorker.addEventListener('message', function(ev){
-        if (ev.data && ev.data.tersimpan) cekOffline();
-      });
-      var sw = reg.active || navigator.serviceWorker.controller;
-      if (sw) sw.postMessage({ simpan: location.href });
-      setTimeout(cekOffline, 1500);
-    })
-    .catch(function(e){ $('tOffline').textContent = 'Mode offline: belum siap'; });
-} else { cekOffline(); }
-})();
-</script>
-</body>
-</html>
+  fotoBa
