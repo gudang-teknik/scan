@@ -2623,6 +2623,12 @@ function namaMuat(nama, lebarPt, ukuranList, maksBaris){
   return { baris:b2, ukuran:uk };
 }
 
+function isiQR(d){
+  var sloc = String(d.sloc || '').toUpperCase().replace(/\s+/g, '');
+  if (sloc) return d.kode + '|' + (d.batch || '') + '|' + sloc;
+  return d.batch ? (d.kode + '|' + d.batch) : d.kode;
+}
+
 function gambarQR(canvas, teks){
   var q = qrcode(0, 'M');
   q.addData(teks);
@@ -2739,7 +2745,7 @@ function buatBesarHuruf(d, uk){
   var batasBawah = (H - a.tepi - a.qr) * MM_PT - a.jarak;
 
   var cv = document.createElement('canvas');
-  gambarQR(cv, d.batch ? (d.kode + '|' + d.batch) : d.kode);
+  gambarQR(cv, isiQR(d));
   cv.style.left = a.tepi + 'mm'; cv.style.bottom = a.tepi + 'mm';
   cv.style.width = a.qr + 'mm'; cv.style.height = a.qr + 'mm';
   sel.appendChild(cv);
@@ -2798,7 +2804,7 @@ function buatPetak(d, uk){
   sel.className = 'sel';
 
   var cv = document.createElement('canvas');
-  gambarQR(cv, d.batch ? (d.kode + '|' + d.batch) : d.kode);
+  gambarQR(cv, isiQR(d));
   sel.appendChild(cv);
 
   var kode = document.createElement('div');
